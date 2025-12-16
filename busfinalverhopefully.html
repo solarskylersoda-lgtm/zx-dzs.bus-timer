@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>🎄中兴⇄大钟寺班车倒计时 🚌</title>
+<style>
+/* 圆润字体 */
+@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;700&family=Bubblegum+Sans&display=swap');
+:root{
+  --red:#e63946;
+  --green:#2a9d8f;
+  --gold:#f1c40f;
+  --bg:#fef9f3;
+  --card:#fff;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Quicksand',sans-serif;}
+body{
+  background:var(--bg);
+  display:flex;flex-direction:column;align-items:center;
+  min-height:100vh;padding:20px;position:relative;overflow:hidden;
+}
+/* 背景emoji：15个+整屏均匀+淡入向上+脉冲（无旋转） */
+.bg-emoji{
+  position:absolute;font-size:2em;opacity:.18;z-index:0;pointer-events:none;
+}
+@keyframes float{0%,100%{transform:translateY(0);}50%{transform:translateY(-30px);}}
+@keyframes pulse{0%,100%{transform:scale(1);}50%{transform:scale(1.15);}}
+h1{
+  font-size:2.6em;color:var(--red);margin:15px 0;z-index:1;
+  text-shadow:2px 2px 0 #fff;
+  font-family:'Bubblegum Sans',cursive;
+}
+.wrap{
+  display:flex;gap:20px;flex-wrap:wrap;justify-content:center;z-index:1;
+}
+.col{
+  background:var(--card);
+  border-radius:24px;
+  box-shadow:0 8px 24px rgba(0,0,0,.08);
+  width:260px;
+  padding:25px 20px;
+  display:flex;flex-direction:column;align-items:center;
+}
+.col h2{font-size:1.5em;color:var(--red);margin-bottom:12px;}
+.desc-main{
+  font-size:1em;color:#555;margin:8px 0 4px;
+  font-weight:400; /* ← 非粗体 */
+}
+.desc-sub{
+  font-size:.8em;color:#777;margin-bottom:8px;
+  font-weight:400; /* ← 非粗体 */
+}
+.clock-wrap{display:flex;gap:8px;margin:6px 0 14px;}
+.unit{
+  background:var(--green);
+  color:#fff;
+  border-radius:12px;
+  width:64px;height:76px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:1.5em;font-weight:700;
+}
+.unit span{font-size:.35em;font-weight:400;}
+.opts{font-size:.8em;color:#666;margin-top:8px;}
+.opts input{margin-right:4px;}
+button{
+  margin-top:10px;
+  background:var(--red);
+  color:#fff;
+  border:none;border-radius:20px;
+  padding:6px 14px;font-size:.9em;cursor:pointer;
+}
+button:hover{filter:brightness(1.1);}
+.alarm-big{
+  position:fixed;bottom:30px;right:30px;font-size:4.5em;
+  display:none;animation:shake .35s infinite;
+}
+@keyframes shake{
+  0%,100%{transform:translate(0) rotate(0);}
+  25%{transform:translate(-4px) rotate(-6deg);}
+  75%{transform:translate(4px) rotate(6deg);}
+}
+</style>
+</head>
+<body>
+
+<h1>🎄中兴⇄大钟寺班车倒计时 🚌</h1>
+
+<div class="wrap">
+  <div class="col" id="c1"></div>
+  <div class="col" id="c2"></div>
+  <div class="col" id="c3"></div>
+</div>
+
+<div class="alarm-big" id="alarm">⏰</div>
+
+<script>
+// 1. 背景emoji：15个+整屏均匀+淡入向上+脉冲（无旋转）
+const emojis=['🎬','🍕','🍜','🍔','🧋','🍰','🎉','🎤','📽️','🍣','🥟','🍡','🍿','🥤','👭'];
+for(let i=0;i<15;i++){
+  const s=document.createElement('div');s.className='bg-emoji';
+  s.textContent=emojis[i];
+  s.style.left=Math.random()*100+'%';
+  s.style.top=Math.random()*100+'%';
+  s.style.fontSize=(2+Math.random()*3)+'em';
+  s.style.animation=`float 6s ease-in-out infinite, pulse 4s ease-in-out infinite`;
+  s.style.animationDelay=Math.random()*6+'s';
+  document.body.appendChild(s);
+}
+
+const $=s=>document.getElementById(s);
+const BUS=[];
+for(let h=9;h<=22;h++)for(let m of[0,30])if(h!==22||m!==30)BUS.push(h*60+m);
+
+let timer;
+
+function fmt(n){return n.toString().padStart(2,'0');}
+
+function genBuses(){
+  const now=new Date();
+  const nowMin=now.getHours()*60+now.getMinutes();
+  return BUS.filter(t=>t>nowMin).slice(0,3);
+}
+
+// 创建/更新某栏的「静态外壳」：只写一次，后续只改数字
+function ensureColSkeleton(idx,t){
+  const col=$(['c1','c2','c3'][idx]);
+  if(col.dataset.inited)return;
+  const h=Math.floor(t/60),m=t%60;
+  const wcKey='wc'+idx,wcMinKey='wcMin'+idx,clothKey='cloth'+idx,clothMinKey='clothMin'+idx;
+  const wcChecked =localStorage.getItem(wcKey)==='true';
+  const wcMinVal =localStorage.getItem(wcMinKey)||'10';
+  const clothChecked=localStorage.getItem(clothKey)==='true';
+  const clothMinVal=localStorage.getItem(clothMinKey)||'3';
+  col.innerHTML=`
+    <h2>${['最近一班','第二班','第三班'][idx]} &nbsp; ${h}:${fmt(m)}</h2>
+    <div class="desc-main">🚌 距离发车还有</div>
+    <div class="clock-wrap" id="bus-${idx}"></div>
+    <div class="desc-main">🏃 距离准备跑路还有</div>
+    <div class="desc-sub">(已默认-5min🛗时间)</div>
+    <div class="clock-wrap" id="prep-${idx}"></div>
+    <div class="opts">
+      <label><input type="checkbox" class="wc" ${wcChecked?'checked':''}> 🚽 去卫生间 </label>
+      <input type="number" class="wcMin" value="${wcMinVal}" min="0" max="60" style="width:50px"> min<br>
+      <label><input type="checkbox" class="cloth" ${clothChecked?'checked':''}> 👔 取&换衣物 </label>
+      <input type="number" class="clothMin" value="${clothMinVal}" min="0" max="60" style="width:50px"> min
+    </div>
+    <button onclick="savePrep(${idx})">保存偏好</button>
+  `;
+  col.dataset.inited='1';
+}
+
+// 只改数字节点，不破坏勾选状态
+function updateClock(id,sec){
+  const wrap=$ (id);
+  if(!wrap) return;
+  const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;
+  wrap.innerHTML=`
+    <div class="unit"><span>时</span><div>${fmt(h)}</div></div>
+    <div class="unit"><span>分</span><div>${fmt(m)}</div></div>
+    <div class="unit"><span>秒</span><div>${fmt(s)}</div></div>
+  `;
+}
+
+function savePrep(idx){
+  const col=$ (['c1','c2','c3'][idx]);
+  const wc=col.querySelector('.wc').checked;
+  const wcMin=col.querySelector('.wcMin').value;
+  const cloth=col.querySelector('.cloth').checked;
+  const clothMin=col.querySelector('.clothMin').value;
+  localStorage.setItem('wc'+idx,wc);
+  localStorage.setItem('wcMin'+idx,wcMin);
+  localStorage.setItem('cloth'+idx,cloth);
+  localStorage.setItem('clothMin'+idx,clothMin);
+  // 立即重算
+  tick();
+}
+
+function tick(){
+  const now=new Date();
+  const nowMin=now.getHours()*60+now.getMinutes();
+  const nowSec=now.getSeconds();
+  const secNow=nowMin*60+nowSec;
+
+  // 22:30以后
+  if(nowMin>22*60+30){
+    ['c1','c2','c3'].forEach(id=>{
+      const col=$ (id);
+      col.innerHTML='<div class="desc-main">今天没车咯<br>明天最早一班是9:00喔</div>';
+      delete col.dataset.inited;
+    });
+    $('alarm').style.display='none';
+    return;
+  }
+
+  const buses=genBuses();
+  buses.forEach((t,idx)=>{
+    ensureColSkeleton(idx,t); // 保证骨架只写一次
+    const col=$ (['c1','c2','c3'][idx]);
+    const wc =col.querySelector('.wc').checked;
+    const wcMin=+col.querySelector('.wcMin').value;
+    const cloth=col.querySelector('.cloth').checked;
+    const clothMin=+col.querySelector('.clothMin').value;
+    const prepExtra=5+(wc?wcMin:0)+(cloth?clothMin:0);
+    const busSec=(t*60-secNow+24*3600)%(24*3600);
+    const prepSec=((t-prepExtra)*60-secNow+24*3600)%(24*3600);
+
+    if(prepSec>busSec){
+      updateClock('bus-'+idx,busSec);
+      $(`prep-${idx}`).innerHTML='<div class="desc-main">来不及了老师！</div>';
+    }else{
+      updateClock('bus-'+idx,busSec);
+      updateClock('prep-'+idx,prepSec);
+    }
+  });
+
+  // 5min大闹钟
+  const minToBus=Math.min(...buses.map(t=>(t*60-secNow+24*3600)%(24*3600)))/60;
+  $('alarm').style.display=(minToBus>0&&minToBus<=5)?'block':'none';
+}
+
+window.onload=()=>{tick();setInterval(tick,1000);};
+</script>
+</body>
+</html>
